@@ -6,29 +6,48 @@ import { analyze } from '../lib/api'
 import { saveAnalysis } from '../lib/history'
 import type { AnalysisResult, ScanType } from '../types'
 
-const configs: Record<ScanType, { title: string; subtitle: string; placeholder: string; label: string; icon: LucideIcon; samples: string[] }> = {
+const configs: Record<Exclude<ScanType, 'opportunity' | 'call'>, { title: string; subtitle: string; placeholder: string; label: string; icon: LucideIcon; samples: string[] }> = {
   email: { title: 'Email threat analysis', subtitle: 'Paste the contents of a suspicious email to inspect it for phishing and impersonation signals.', placeholder: 'Paste the email subject and message body here…', label: 'EMAIL CONTENT', icon: Mail, samples: ['Your account will be suspended today. Verify your password and OTP at secure-bank-login.example.com', 'Hi, here are the notes from our meeting. Let me know if you have any questions.'] },
   sms: { title: 'SMS & message analysis', subtitle: 'Check a text message for common scam patterns, suspicious requests, and pressure tactics.', placeholder: 'Paste a suspicious text message here…', label: 'MESSAGE CONTENT', icon: MessageSquareText, samples: ['URGENT: Your bank account is blocked. Send your OTP immediately to restore access: bit.ly/account-help', 'Your delivery is scheduled for tomorrow between 10am and 12pm.'] },
   url: { title: 'Suspicious URL scanner', subtitle: 'Inspect a link’s structure without visiting it. THREATNEX never opens submitted URLs.', placeholder: 'https://example.com/suspicious-link', label: 'URL TO INSPECT', icon: Link2, samples: ['http://192.168.1.1/verify-account', 'https://www.example.com/about'] },
   voice: { title: 'Voice transcript analysis', subtitle: 'Review a voice-message transcript for social-engineering and impersonation signals.', placeholder: 'Paste a transcript from a recording you have permission to analyze…', label: 'VOICE TRANSCRIPT', icon: AudioLines, samples: ['Hello, I am calling from your bank. Tell me the one-time password to stop an unauthorized transfer.', 'Hi, this is a reminder about the appointment we scheduled for Thursday.'] },
 }
 
-export default function Analyzer({ type, onSaved, initialValue = '' }: { type: ScanType; onSaved: () => void; initialValue?: string }) {
+export default function Analyzer({ type, onSaved, initialValue = '' }: { type: Exclude<ScanType, 'opportunity' | 'call'>; onSaved: () => void; initialValue?: string }) {
   const config = configs[type]
   const Icon = config.icon
   const [input, setInput] = useState(initialValue)
   const [result, setResult] = useState<AnalysisResult | null>(null)
+  const [pendingSave, setPendingSave] = useState<AnalysisResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  async function retrySave() {
+    if (!pendingSave) return
+    setLoading(true)
+    setError('')
+    try {
+      await saveAnalysis(pendingSave)
+      setPendingSave(null)
+      onSaved()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The completed analysis could not be saved.')
+    } finally { setLoading(false) }
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (pendingSave) { await retrySave(); return }
     if (!input.trim()) { setError('Enter content to analyze.'); return }
     setError(''); setLoading(true); setResult(null)
     try {
       const analysis = await analyze(type, input.trim())
-      await saveAnalysis(analysis)
       setResult(analysis)
-      onSaved()
+      try {
+        await saveAnalysis(analysis)
+        onSaved()
+      } catch (reason) {
+        setPendingSave(analysis)
+        setError(reason instanceof Error ? reason.message : 'Analysis completed, but it could not be saved to shared history.')
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Analysis could not be completed.')
     } finally { setLoading(false) }
@@ -43,7 +62,7 @@ export default function Analyzer({ type, onSaved, initialValue = '' }: { type: S
         <div className="input-foot"><span>{input.length.toLocaleString()} / {type === 'url' ? '2,048' : '10,000'} characters</span><span><ClipboardPaste size={13} /> Input is analyzed locally by your THREATNEX API</span></div>
         {type === 'url' && <div className="url-safety-note"><ShieldCheck size={15} /><span><strong>Safe scanning:</strong> We inspect URL structure only. This link will not be opened or fetched.</span></div>}
         {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
-        <div className="analyzer-actions"><button className="button button-primary" type="submit" disabled={loading}>{loading ? <><LoaderCircle className="spin" size={16} /> Analyzing…</> : <>Analyze content <ArrowRight size={16} /></>}</button><button type="button" className="button button-quiet" onClick={() => { setInput(''); setResult(null); setError('') }}><RotateCcw size={14} /> Clear</button></div>
+        <div className="analyzer-actions"><button className="button button-primary" type="submit" disabled={loading}>{loading ? <><LoaderCircle className="spin" size={16} /> Saving…</> : pendingSave ? <>Retry saving result <ArrowRight size={16} /></> : <>Analyze content <ArrowRight size={16} /></>}</button><button type="button" className="button button-quiet" onClick={() => { setInput(''); setResult(null); setPendingSave(null); setError('') }}><RotateCcw size={14} /> Clear</button></div>
         <div className="sample-area"><span>TRY A SAMPLE</span>{config.samples.map((sample, index) => <button key={sample} type="button" className="sample-button" onClick={() => { setInput(sample); setError(''); setResult(null) }}>{index === 0 ? 'Suspicious example' : 'Benign example'} <ArrowRight size={12} /></button>)}</div>
       </form>
       <aside className="panel guidance-panel"><div className="guidance-icon"><ShieldCheck size={20} /></div><h3>How this analysis works</h3><p>Transparent heuristic checks look for common patterns—not a verdict. Always verify suspicious messages directly with the organization through a trusted channel.</p><div className="guidance-rule" /><div className="guidance-point"><span>01</span><p><strong>Pattern recognition</strong><br />Urgency, credential requests, payment pressure, and suspicious links.</p></div><div className="guidance-point"><span>02</span><p><strong>Clear findings</strong><br />See the specific signals and how each one contributes to the score.</p></div><div className="guidance-point"><span>03</span><p><strong>Privacy first</strong><br />No external AI or reputation API is contacted by default.</p></div><div className="guidance-disclaimer">No automated check can guarantee a message or website is safe.</div></aside>

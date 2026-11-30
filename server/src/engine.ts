@@ -1,18 +1,23 @@
 import { randomUUID } from 'node:crypto'
 
-export type ScanType = 'email' | 'sms' | 'url' | 'voice'
+export type ScanType = 'email' | 'sms' | 'url' | 'voice' | 'opportunity'
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH'
 type Indicator = { label: string; detail: string; severity: RiskLevel }
 
 const patterns: Array<{ label: string; detail: string; regex: RegExp; weight: number }> = [
-  { label: 'Credential or OTP request', detail: 'Requests for passwords, PINs, or one-time codes are a common account takeover tactic.', regex: /\b(?:otp|one[\s-]?time (?:password|code)|verification code|password|passcode|pin)\b/i, weight: 28 },
-  { label: 'Urgent or threatening language', detail: 'Pressure to act immediately or threats of account suspension can bypass careful review.', regex: /\b(?:urgent|immediately|act now|within \d+ hours?|suspended|suspension|blocked|final warning|expire[sd]? today)\b/i, weight: 19 },
-  { label: 'Payment or money transfer request', detail: 'Unexpected requests to transfer money or make a payment can indicate financial fraud.', regex: /\b(?:transfer|wire|send money|payment|pay now|bank details|refund fee|processing fee)\b/i, weight: 23 },
-  { label: 'Prize or lottery claim', detail: 'Unexpected prizes that require fees or personal details are a frequent scam pattern.', regex: /\b(?:you(?:'|’)ve won|winner|lottery|prize|claim your reward|congratulations)\b/i, weight: 20 },
-  { label: 'Impersonation or authority claim', detail: 'Messages claiming to be from a bank, government, or support team can be used to build false trust.', regex: /\b(?:bank|government|tax department|police|customer support|security team|official notice)\b/i, weight: 14 },
-  { label: 'Personal information request', detail: 'Requests for sensitive personal or financial information should be independently verified.', regex: /\b(?:national id|social security|account number|card number|date of birth|personal information)\b/i, weight: 18 },
-  { label: 'Suspicious or shortened link', detail: 'Shortened links obscure their final destination. Avoid opening unexpected links.', regex: /\b(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|cutt\.ly)\b/i, weight: 18 },
-  { label: 'Remote access or secrecy request', detail: 'Requests to install remote access software or keep a transaction secret are high-risk behaviors.', regex: /\b(?:remote access|anydesk|teamviewer|do not tell|keep this secret|share your screen)\b/i, weight: 24 },
+  { label: 'Credential or OTP request', detail: 'Requests for passwords, PINs, or one-time codes are a common account takeover tactic.', regex: /(?:otp|one[\s-]?time (?:password|code)|verification code|password|passcode|pin|ಒಟಿಪಿ|ಪಾಸ್ವರ್ಡ್|ಪಿನ್|ओटीपी|पासवर्ड|पिन)/i, weight: 28 },
+  { label: 'Urgent or threatening language', detail: 'Pressure to act immediately or threats of suspension can bypass careful review.', regex: /(?:urgent|immediately|act now|within \d+ hours?|suspended|suspension|blocked|final warning|expire[sd]? today|ತಕ್ಷಣ|ಅವಸರ|ಅಡಗ|अभी|तुरंत|अंतिम चेतावनी)/i, weight: 19 },
+  { label: 'Payment or money transfer request', detail: 'Unexpected requests to transfer money or make a payment can indicate financial fraud.', regex: /(?:transfer|wire|send money|payment|pay now|bank details|refund fee|processing fee|registration fee|application fee|pay to register|ಪಾವತಿ|ಶುಲ್ಕ|ಖಾತೆ ವಿವರ|भुगतान|शुल्क|रजिस्ट्रेशन फीस|बैंक विवरण)/i, weight: 23 },
+  { label: 'Prize or lottery claim', detail: 'Unexpected prizes that require fees or personal details are a frequent scam pattern.', regex: /(?:you(?:'|’)ve won|winner|lottery|prize|claim your reward|congratulations|पुरस्कार|लॉटरी|ನಗದು ಬಹುಮಾನ)/i, weight: 20 },
+  { label: 'Impersonation or authority claim', detail: 'Messages claiming to be from a bank, government, or support team can be used to build false trust.', regex: /(?:bank|government|tax department|police|customer support|security team|official notice|ministry|msme|udyam|aicte|ugc|ಸರ್ಕಾರ್|ಸರ್ಕಾರಿ|सरकार|मंत्रालय|एमएसएमई|यूजीसी)/i, weight: 14 },
+  { label: 'Personal information request', detail: 'Requests for Aadhaar, PAN, identity documents, bank details or other sensitive information should be independently verified.', regex: /(?:national id|social security|account number|card number|date of birth|personal information|aadhaar|pan card|bank account|identity document|ಆಧಾರ್|ಪ್ಯಾನ್|ಜೀವನಾತ್ಮಾ|आधार|पैन|बैंक खाता)/i, weight: 18 },
+  { label: 'Suspicious or shortened link', detail: 'Shortened links obscure their final destination. Avoid opening unexpected links.', regex: /(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|is\.gd|cutt\.ly)/i, weight: 18 },
+  { label: 'Remote access or secrecy request', detail: 'Requests to install remote access software or keep a transaction secret are high-risk behaviors.', regex: /(?:remote access|anydesk|teamviewer|do not tell|keep this secret|share your screen|ಯಾವುದನ್ನೂ ಹೇಳಬೇಡಿ|रहस्य)/i, weight: 24 },
+  { label: 'Recruitment or internship offer', detail: 'The message uses recruitment or internship wording; evaluate it together with fees, urgency and verification evidence.', regex: /(?:internship|job offer|recruitment|placement|hiring|work from home|wfh|stipend|guaranteed job|guaranteed placement|ಇಂಟರ್ನ್‌ಶಿಪ್|ಉದ್ಯೋಗ|ಹುದ್ದೆ|ಭರ್ತಿ|घर बैठे|इंटर्नशिप|नौकरी|रोजगार|भर्ती|वर्क फ्रॉम होम|वजीफा)/i, weight: 16 },
+  { label: 'Fee-based recruitment or training', detail: 'A fee for registration, training, certification or placement may indicate a fraudulent recruitment scheme.', regex: /(?:registration (?:fee|charge)|application (?:fee|charge)|training fee|certification fee|security deposit|refundable deposit|pay for (?:offer|certificate)|ನೋಂದಣಿ ಶುಲ್ಕ|प्रशिक्षण शुल्क|सुरक्षा जमा|प्रमाणपत्र शुल्क)/i, weight: 25 },
+  { label: 'Guaranteed selection or unrealistic earnings', detail: 'Guaranteed jobs, selection or unusually high earnings with little work are common recruitment scams.', regex: /(?:guaranteed(?: selection| placement| job| income)?|100% (?:selection|placement)|unlimited earning|earn \d+[kK]? (?:per|a) (?:day|week|month)|huge stipend|easy money|ಖಚಿತ ಆಯ್ಕೆ|गारंटीड|100% चयन|गारंटीड नौकरी|आसान पैसा)/i, weight: 24 },
+  { label: 'Unofficial recruitment channel', detail: 'Recruitment conducted only through personal messaging accounts or unofficial forms lacks independent accountability.', regex: /(?:whatsapp only|telegram|personal account|dm (?:me|now)|direct message|google form|apply on whatsapp|ವಾಟ್ಸಾಪ್ ಮೂಲಕ|व्हाट्सऐप पर|व्यक्तिगत अकाउंट)/i, weight: 17 },
+  { label: 'Scholarship or education scheme claim', detail: 'An unexpected scholarship or education grant may be impersonating a government or institution scheme.', regex: /(?:scholarship|education scheme|government scheme|grant offer|स्कॉलरशिप|छात्रवृत्ति|शिक्षा योजना|ಸ್ಕಾಲರ್‌ಶಿಪ್|ಶೈಕ್ಷಣಿಕ ಯೋಜನೆ)/i, weight: 18 },
 ]
 
 function urlIndicators(raw: string): Indicator[] {
@@ -35,6 +40,86 @@ function urlIndicators(raw: string): Indicator[] {
   if (/\b(?:login|verify|secure|account|update|banking|wallet|confirm)\b/i.test(`${hostname}${url.pathname}`)) findings.push({ label: 'Account-action wording in URL', detail: 'The URL contains account or verification terms. This is not proof of malicious activity, but warrants caution.', severity: 'MEDIUM' })
   if (hostname.split('.').length >= 3 && /\b(?:paypal|microsoft|apple|google|amazon|bank|gov)\b/i.test(hostname.split('.').slice(0, -2).join('.'))) findings.push({ label: 'Brand name in subdomain', detail: 'A familiar brand name appears before the registrable domain; it may not belong to that brand.', severity: 'HIGH' })
   return findings
+}
+
+export type VerificationStatus = 'Verified through official source' | 'Partially verified' | 'Unable to verify' | 'Conflicting information found' | 'Requires manual verification'
+
+export interface EvidenceSource { name: string; url: string; purpose: string }
+export interface OpportunityInput {
+  message: string
+  organisation?: string
+  officialWebsite?: string
+  registrationNumber?: string
+  governmentAffiliation?: string
+  applicationUrl?: string
+}
+
+export function analyzeOpportunity(input: OpportunityInput) {
+  if (!input.message.trim()) throw new Error('Enter the internship or job offer message to analyze.')
+  if (input.message.length > 10000) throw new Error('Input exceeds the maximum allowed length.')
+
+  const text = input.message
+  const textIndicators = patterns.filter((pattern) => pattern.regex.test(text)).map((pattern) => ({
+    label: pattern.label,
+    detail: pattern.detail,
+    severity: (pattern.weight >= 28 ? 'HIGH' : 'MEDIUM') as RiskLevel,
+  }))
+  const verifiedFields = [input.organisation, input.officialWebsite, input.registrationNumber, input.governmentAffiliation, input.applicationUrl].filter(Boolean).length
+  const recruitmentContext = /(?:internship|job|recruitment|hiring|placement|stipend|इंटर्नशिप|नौकरी|इंटर्न್|ಉದ್ಯೋಗ|intern)/i.test(text)
+  const feeContext = /(?:fee|payment|deposit|pay|शुल्क|भुगतान|शुल्क|ಪಾವತಿ|ಶುಲ್ಕ)/i.test(text)
+  if (recruitmentContext && feeContext) {
+    textIndicators.push({ label: 'Recruitment offer combined with payment demand', detail: 'The message combines an opportunity or placement claim with a payment request. This combination warrants caution and independent verification.', severity: 'HIGH' })
+  }
+
+  const weights = textIndicators.reduce((total, item) => total + (item.severity === 'HIGH' ? 28 : 15), 0)
+  const score = Math.min(100, weights + (verifiedFields === 0 ? 8 : 0))
+  const level: RiskLevel = score >= 55 ? 'HIGH' : score >= 25 ? 'MEDIUM' : 'LOW'
+
+  const evidence: EvidenceSource[] = [
+    { name: 'Ministry of Corporate Affairs', url: 'https://www.mca.gov.in/', purpose: 'Verify company or LLP master data and registration existence.' },
+    { name: 'Udyam Registration Portal', url: 'https://udyamregistration.gov.in/', purpose: 'Manually verify a claimed MSME/Udyam registration.' },
+    { name: 'AICTE National Internship Portal', url: 'https://internship.aicte-india.org/', purpose: 'Independently locate a claimed internship or participating organisation.' },
+  ]
+
+  const existenceStatus: VerificationStatus = input.registrationNumber || input.organisation
+    ? 'Requires manual verification'
+    : 'Unable to verify'
+  const registrationStatus: VerificationStatus = input.registrationNumber
+    ? 'Requires manual verification'
+    : 'Unable to verify'
+  const governmentStatus: VerificationStatus = input.governmentAffiliation
+    ? 'Requires manual verification'
+    : 'Unable to verify'
+  const listingStatus: VerificationStatus = 'Requires manual verification'
+
+  const explanation = textIndicators.length
+    ? `Found ${textIndicators.length} recruitment-related or social-engineering signal${textIndicators.length === 1 ? '' : 's'}; no external registry or AI result has been fabricated.`
+    : 'No strong recruitment-related patterns matched. Official existence and offer authenticity still require independent verification.'
+  const recommendation = level === 'HIGH'
+    ? 'Do not pay fees or submit Aadhaar, PAN or bank details. Verify the organisation through its official website, MCA/Udyam records and your college placement cell before proceeding.'
+    : level === 'MEDIUM'
+      ? 'Pause and independently verify the organisation, registration number and offer through official sources. Do not rely on logos or screenshots as proof.'
+      : 'The message has few matching indicators, but an internship should still be verified through the organisation and placement cell before sharing documents or money.'
+
+  return {
+    id: randomUUID(),
+    type: 'opportunity' as ScanType,
+    input: text,
+    score,
+    level,
+    indicators: textIndicators,
+    explanation,
+    recommendation,
+    method: 'TRANSPARENT RECRUITMENT HEURISTICS · OFFICIAL-SOURCE MANUAL VERIFICATION',
+    createdAt: new Date().toISOString(),
+    opportunity: {
+      organisationExistence: existenceStatus,
+      registrationVerification: registrationStatus,
+      governmentAffiliation: governmentStatus,
+      internshipListing: listingStatus,
+      evidenceSources: evidence,
+    },
+  }
 }
 
 export function analyzeContent(type: ScanType, rawInput: string) {

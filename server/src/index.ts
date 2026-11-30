@@ -3,7 +3,7 @@ import express from 'express'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import { z } from 'zod'
-import { analyzeContent } from './engine.js'
+import { analyzeContent, analyzeOpportunity } from './engine.js'
 
 const app = express()
 const port = Number(process.env.PORT ?? 3001)
@@ -24,8 +24,30 @@ const requestSchema = z.object({
   input: z.string().trim().min(1).max(10_000),
 })
 
+const opportunitySchema = z.object({
+  message: z.string().trim().min(1).max(10_000),
+  organisation: z.string().trim().max(200).optional(),
+  officialWebsite: z.string().trim().max(2048).optional(),
+  registrationNumber: z.string().trim().max(100).optional(),
+  governmentAffiliation: z.string().trim().max(300).optional(),
+  applicationUrl: z.string().trim().max(2048).optional(),
+})
+
 app.get('/api/health', (_request, response) => {
   response.json({ status: 'ok', engine: 'heuristics', externalReputation: false })
+})
+
+app.post('/api/opportunity/analyze', (request, response) => {
+  const parsed = opportunitySchema.safeParse(request.body)
+  if (!parsed.success) {
+    response.status(400).json({ error: 'Provide a job or internship message and valid optional details.' })
+    return
+  }
+  try {
+    response.json({ result: analyzeOpportunity(parsed.data) })
+  } catch (error) {
+    response.status(400).json({ error: error instanceof Error ? error.message : 'Opportunity analysis failed.' })
+  }
 })
 
 app.post('/api/analyze', (request, response) => {
