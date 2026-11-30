@@ -64,7 +64,6 @@ export function analyzeOpportunity(input: OpportunityInput) {
     detail: pattern.detail,
     severity: (pattern.weight >= 28 ? 'HIGH' : 'MEDIUM') as RiskLevel,
   }))
-  const verifiedFields = [input.organisation, input.officialWebsite, input.registrationNumber, input.governmentAffiliation, input.applicationUrl].filter(Boolean).length
   const recruitmentContext = /(?:internship|job|recruitment|hiring|placement|stipend|इंटर्नशिप|नौकरी|इंटर्न್|ಉದ್ಯೋಗ|intern)/i.test(text)
   const feeContext = /(?:fee|payment|deposit|pay|शुल्क|भुगतान|शुल्क|ಪಾವತಿ|ಶುಲ್ಕ)/i.test(text)
   if (recruitmentContext && feeContext) {
@@ -72,7 +71,7 @@ export function analyzeOpportunity(input: OpportunityInput) {
   }
 
   const weights = textIndicators.reduce((total, item) => total + (item.severity === 'HIGH' ? 28 : 15), 0)
-  const score = Math.min(100, weights + (verifiedFields === 0 ? 8 : 0))
+  const score = Math.min(100, weights)
   const level: RiskLevel = score >= 55 ? 'HIGH' : score >= 25 ? 'MEDIUM' : 'LOW'
 
   const evidence: EvidenceSource[] = [
