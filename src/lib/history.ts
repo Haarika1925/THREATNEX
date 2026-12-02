@@ -31,17 +31,22 @@ async function getWorkspaceId(userId: string): Promise<string | null> {
   return data?.workspace_id ?? null
 }
 
-async function getCurrentUserId(): Promise<string> {
-  if (!supabase) throw new Error('Shared history is unavailable because Supabase is not configured.')
+async function getCurrentUserId(): Promise<string | null> {
+  if (!supabase) return null
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+  if (sessionError) throw new Error(`Could not check your authentication session: ${sessionError.message}`)
+  if (!session) return null
+
   const { data: { user }, error } = await supabase.auth.getUser()
   if (error) throw new Error(`Could not verify your signed-in account: ${error.message}`)
-  if (!user) throw new Error('Sign in with an authorised THREATNEX team account to use shared history.')
+  if (!user) throw new Error('Could not verify your signed-in account: Supabase returned no user for an active session.')
   return user.id
 }
 
-export async function getHistorySnapshot(): Promise<{ analyses: AnalysisResult[]; shared: boolean }> {
-  if (!supabase) throw new Error('Shared history is unavailable because Supabase is not configured.')
+export async function getHistorySnapshot(): Promise<{ analyses: AnalysisResult[]; shared: boolean; authenticated: boolean }> {
+  if (!supabase) return { analyses: [], shared: false, authenticated: false }
   const userId = await getCurrentUserId()
+  if (!userId) return { analyses: [], shared: false, authenticated: false }
   const workspaceId = await getWorkspaceId(userId)
   const rows: HistoryRow[] = []
 
@@ -83,12 +88,13 @@ export async function getHistorySnapshot(): Promise<{ analyses: AnalysisResult[]
     transcript: row.transcript ?? undefined,
     performedBy: names.get(row.user_id) || `Team member ${row.user_id.slice(0, 8)}`,
   }))
-  return { analyses, shared: Boolean(workspaceId) }
+  return { analyses, shared: Boolean(workspaceId), authenticated: true }
 }
 
-export async function saveAnalysis(result: AnalysisResult): Promise<void> {
-  if (!supabase) throw new Error('Analysis was completed, but shared history is unavailable because Supabase is not configured.')
+export async function saveAnalysis(result: AnalysisResult): Promise<boolean> {
+  if (!supabase) return false
   const userId = await getCurrentUserId()
+  if (!userId) return false
   const workspaceId = await getWorkspaceId(userId)
   const { error } = await supabase.from('scan_history').upsert({
     id: result.id,
@@ -106,4 +112,5 @@ export async function saveAnalysis(result: AnalysisResult): Promise<void> {
     created_at: result.createdAt,
   }, { onConflict: 'id', ignoreDuplicates: true })
   if (error) throw new Error(`Analysis completed, but Supabase history could not be saved: ${error.message}`)
+  return true
 }

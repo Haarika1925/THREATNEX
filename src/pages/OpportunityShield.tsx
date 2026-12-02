@@ -17,6 +17,7 @@ export default function OpportunityShield({ onSaved }: { onSaved: () => void }) 
   const [applicationUrl, setApplicationUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [result, setResult] = useState<AnalysisResult | null>(null)
   const [pendingSave, setPendingSave] = useState<AnalysisResult | null>(null)
 
@@ -25,9 +26,10 @@ export default function OpportunityShield({ onSaved }: { onSaved: () => void }) 
     setLoading(true)
     setError('')
     try {
-      await saveAnalysis(pendingSave)
+      const saved = await saveAnalysis(pendingSave)
       setPendingSave(null)
-      onSaved()
+      if (saved) onSaved()
+      else setNotice(t('temporaryResult'))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The completed analysis could not be saved.')
     } finally {
@@ -37,16 +39,19 @@ export default function OpportunityShield({ onSaved }: { onSaved: () => void }) 
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (loading) return
     if (pendingSave) { await retrySave(); return }
     setError('')
+    setNotice('')
     setLoading(true)
     setResult(null)
     try {
       const analysis = await analyzeOpportunity({ message, organisation, officialWebsite, registrationNumber, governmentAffiliation, applicationUrl })
       setResult(analysis)
       try {
-        await saveAnalysis(analysis)
-        onSaved()
+        const saved = await saveAnalysis(analysis)
+        if (saved) onSaved()
+        else setNotice(t('temporaryResult'))
       } catch (reason) {
         setPendingSave(analysis)
         setError(reason instanceof Error ? reason.message : 'Analysis completed, but it could not be saved to shared history.')
@@ -76,7 +81,8 @@ export default function OpportunityShield({ onSaved }: { onSaved: () => void }) 
           </div>
         </details>
         {error && <div className="form-error" role="alert"><CircleAlert size={16} />{error}</div>}
-        <div className="analyzer-actions"><button className="button button-primary" type="submit" disabled={loading}>{loading ? <><LoaderCircle className="spin" size={16} /> Saving…</> : pendingSave ? <>Retry saving result <ArrowRight size={16} /></> : <>{t('analyseOpportunity')} <ArrowRight size={16} /></>}</button><button type="button" className="button button-quiet" onClick={() => { setMessage(''); setOrganisation(''); setOfficialWebsite(''); setRegistrationNumber(''); setGovernmentAffiliation(''); setApplicationUrl(''); setResult(null); setPendingSave(null); setError('') }}>{t('clear')}</button></div>
+        {notice && <div className="auth-message" role="status">{notice}</div>}
+        <div className="analyzer-actions"><button className="button button-primary" type="submit" disabled={loading}>{loading ? <><LoaderCircle className="spin" size={16} /> Analyzing…</> : pendingSave ? <>Retry saving result <ArrowRight size={16} /></> : <>{t('analyseOpportunity')} <ArrowRight size={16} /></>}</button><button type="button" className="button button-quiet" onClick={() => { setMessage(''); setOrganisation(''); setOfficialWebsite(''); setRegistrationNumber(''); setGovernmentAffiliation(''); setApplicationUrl(''); setResult(null); setPendingSave(null); setError(''); setNotice('') }}>{t('clear')}</button></div>
       </form>
       <aside className="panel guidance-panel"><div className="guidance-icon"><ShieldCheck size={20} /></div><h3>Safe verification</h3><p>{t('manualNotice')}</p><div className="guidance-rule" /><div className="guidance-point"><span>01</span><p><strong>MCA / Udyam</strong><br />Check legal registration separately.</p></div><div className="guidance-point"><span>02</span><p><strong>AICTE portal</strong><br />Check whether the internship is independently listed.</p></div><div className="guidance-point"><span>03</span><p><strong>Never pay</strong><br />Do not pay or submit sensitive documents without independent verification.</p></div></aside>
     </div>

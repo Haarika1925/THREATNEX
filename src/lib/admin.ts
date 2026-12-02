@@ -1,3 +1,4 @@
+
 import { supabase } from './supabase'
 
 export interface AdminUserActivity {
@@ -11,14 +12,44 @@ export interface AdminUserActivity {
 
 export async function isTeamAdmin(): Promise<boolean> {
   if (!supabase) return false
+
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession()
+
+  if (sessionError || !session) return false
+
   const { data, error } = await supabase.rpc('is_team_admin')
-  if (error) throw new Error(`Could not verify administrator access: ${error.message}`)
+
+  if (error) {
+    throw new Error(`Could not verify administrator access: ${error.message}`)
+  }
+
   return data === true
 }
 
 export async function getAdminUserActivity(): Promise<AdminUserActivity[]> {
-  if (!supabase) throw new Error('Administrator activity is unavailable because Supabase is not configured.')
+  if (!supabase) {
+    throw new Error(
+      'Administrator activity is unavailable because Supabase is not configured.',
+    )
+  }
+
+  const {
+    data: { session },
+    error: sessionError,
+  } = await supabase.auth.getSession()
+
+  if (sessionError || !session) {
+    throw new Error('Please sign in to view administrator activity.')
+  }
+
   const { data, error } = await supabase.rpc('get_admin_user_activity')
-  if (error) throw new Error(`Could not load administrator activity: ${error.message}`)
+
+  if (error) {
+    throw new Error(`Could not load administrator activity: ${error.message}`)
+  }
+
   return (data ?? []) as AdminUserActivity[]
 }

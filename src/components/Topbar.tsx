@@ -29,12 +29,28 @@ export default function Topbar({ theme, onToggleTheme }: { theme: 'dark' | 'ligh
   const [authMessage, setAuthMessage] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   useEffect(() => {
-    if (!supabase) return
+    const client = supabase
+    if (!client) return
     let active = true
-    supabase.auth.getUser().then(({ data, error }) => {
-      if (active && !error) setUser(data.user)
-    })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null))
+    async function verifyExistingSession(authClient: NonNullable<typeof supabase>) {
+      const { data: { session }, error: sessionError } = await authClient.auth.getSession()
+      if (!active) return
+      if (sessionError) {
+        setAuthError(`Could not check your authentication session: ${sessionError.message}`)
+        return
+      }
+      if (!session) {
+        setUser(null)
+        return
+      }
+      const { data, error } = await authClient.auth.getUser()
+      if (!active) return
+      if (error) setAuthError(`Could not verify your signed-in account: ${error.message}`)
+      else if (!data.user) setAuthError('Could not verify your signed-in account: Supabase returned no user for an active session.')
+      else setUser(data.user)
+    }
+    void verifyExistingSession(client)
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null))
     return () => { active = false; subscription.unsubscribe() }
   }, [])
   async function submitAuth(event: React.FormEvent) {
@@ -99,7 +115,7 @@ export default function Topbar({ theme, onToggleTheme }: { theme: 'dark' | 'ligh
           </form>
           <button className="auth-mode-toggle" onClick={() => { setSignUp(!signUp); setAuthError(''); setAuthMessage('') }}>{signUp ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
         </> : <p className="auth-copy">Supabase is not configured. Shared history requires the project URL and public anon key; analyses cannot be saved permanently until it is configured.</p>}
-      {authError && user && <div className="form-error" role="alert">{authError}</div>}
+      {authError && (user || authOpen) && <div className="form-error" role="alert">{authError}</div>}
       {authMessage && user && <div className="auth-message" role="status">{authMessage}</div>}
       <div className="auth-footnote">Never place a Supabase service-role key in the browser.</div>
     </section></div>}

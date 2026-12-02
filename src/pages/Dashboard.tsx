@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, AudioLines, BriefcaseBusiness, CheckCircle2, Clock3, Link2, Mail, MessageSquareText, PhoneCall, Radar, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import EmptyState from '../components/EmptyState'
 import RiskBadge from '../components/RiskBadge'
 import StatCard from '../components/StatCard'
+import { getCommunityImpact, type CommunityImpactTotals } from '../lib/communityImpact'
+import { supabase } from '../lib/supabase'
 import type { AnalysisResult } from '../types'
 
 const modules = [
@@ -13,29 +16,65 @@ const modules = [
   { path: '/voice', name: 'Voice analysis', detail: 'Review a call or voice transcript', icon: '≋', tint: 'green', tag: 'BETA' },
 ]
 
-export default function Dashboard({ history, shared }: { history: AnalysisResult[]; shared: boolean }) {
+export default function Dashboard({ history, shared, authenticated }: { history: AnalysisResult[]; shared: boolean; authenticated: boolean }) {
+  const [communityImpact, setCommunityImpact] = useState<CommunityImpactTotals | null>(null)
+  const [communityImpactError, setCommunityImpactError] = useState('')
+  useEffect(() => {
+    let active = true
+    const refreshImpact = async () => {
+      try {
+        const totals = await getCommunityImpact()
+        if (active) { setCommunityImpact(totals); setCommunityImpactError('') }
+      } catch (reason) {
+        if (active) setCommunityImpactError(reason instanceof Error ? reason.message : 'Community Impact totals are unavailable.')
+      }
+    }
+    const onUpdated = () => { void refreshImpact() }
+    const onError = (event: Event) => {
+      const message = (event as CustomEvent<string>).detail
+      setCommunityImpactError(message || 'Analysis succeeded, but Community Impact totals could not be updated.')
+      void refreshImpact()
+    }
+    void refreshImpact()
+    window.addEventListener('threatnex:community-impact-updated', onUpdated)
+    window.addEventListener('threatnex:community-impact-error', onError)
+    window.addEventListener('focus', onUpdated)
+    const interval = window.setInterval(onUpdated, 15000)
+    const channel = supabase?.channel('community-impact-counters')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'community_impact_counters' }, onUpdated)
+      .subscribe()
+    return () => {
+      active = false
+      window.removeEventListener('threatnex:community-impact-updated', onUpdated)
+      window.removeEventListener('threatnex:community-impact-error', onError)
+      window.removeEventListener('focus', onUpdated)
+      window.clearInterval(interval)
+      if (channel && supabase) void supabase.removeChannel(channel)
+    }
+  }, [])
+  const scope = shared ? 'All team members' : authenticated ? 'Your account' : 'This session'
   const high = history.filter((scan) => scan.level === 'HIGH').length
   const medium = history.filter((scan) => scan.level === 'MEDIUM').length
   const low = history.filter((scan) => scan.level === 'LOW').length
   const distribution = (level: string) => history.length ? Math.round((history.filter((scan) => scan.level === level).length / history.length) * 100) : 0
   const typeCount = (type: AnalysisResult['type']) => history.filter((scan) => scan.type === type).length
   const stats = [
-    { title: 'Total analyses', value: history.length, note: shared ? 'Shared team workspace' : 'Your account history', icon: Radar, tone: 'tone-blue' },
-    { title: 'Email analyses', value: typeCount('email'), note: shared ? 'All team members' : 'Your account', icon: Mail, tone: 'tone-blue' },
-    { title: 'SMS analyses', value: typeCount('sms'), note: shared ? 'All team members' : 'Your account', icon: MessageSquareText, tone: 'tone-blue' },
-    { title: 'URL analyses', value: typeCount('url'), note: shared ? 'All team members' : 'Your account', icon: Link2, tone: 'tone-blue' },
-    { title: 'Voice analyses', value: typeCount('voice'), note: shared ? 'All team members' : 'Your account', icon: AudioLines, tone: 'tone-green' },
-    { title: 'Call analyses', value: typeCount('call'), note: shared ? 'All team members' : 'Your account', icon: PhoneCall, tone: 'tone-amber' },
-    { title: 'OpportunityShield', value: typeCount('opportunity'), note: shared ? 'All team members' : 'Your account', icon: BriefcaseBusiness, tone: 'tone-amber' },
-    { title: 'High risk', value: high, note: shared ? 'Shared team total' : 'Your account', icon: ArrowUpRight, tone: 'tone-red' },
-    { title: 'Medium risk', value: medium, note: shared ? 'Shared team total' : 'Your account', icon: ShieldAlert, tone: 'tone-amber' },
-    { title: 'Low risk', value: low, note: shared ? 'Shared team total' : 'Your account', icon: ShieldCheck, tone: 'tone-green' },
+    { title: 'Total analyses', value: history.length, note: shared ? 'Shared team workspace' : authenticated ? 'Your account history' : 'Temporary session results', icon: Radar, tone: 'tone-blue' },
+    { title: 'Email analyses', value: typeCount('email'), note: scope, icon: Mail, tone: 'tone-blue' },
+    { title: 'SMS analyses', value: typeCount('sms'), note: scope, icon: MessageSquareText, tone: 'tone-blue' },
+    { title: 'URL analyses', value: typeCount('url'), note: scope, icon: Link2, tone: 'tone-blue' },
+    { title: 'Voice analyses', value: typeCount('voice'), note: scope, icon: AudioLines, tone: 'tone-green' },
+    { title: 'Call analyses', value: typeCount('call'), note: scope, icon: PhoneCall, tone: 'tone-amber' },
+    { title: 'OpportunityShield', value: typeCount('opportunity'), note: scope, icon: BriefcaseBusiness, tone: 'tone-amber' },
+    { title: 'High risk', value: high, note: shared ? 'Shared team total' : authenticated ? 'Your account' : 'This session', icon: ArrowUpRight, tone: 'tone-red' },
+    { title: 'Medium risk', value: medium, note: shared ? 'Shared team total' : authenticated ? 'Your account' : 'This session', icon: ShieldAlert, tone: 'tone-amber' },
+    { title: 'Low risk', value: low, note: shared ? 'Shared team total' : authenticated ? 'Your account' : 'This session', icon: ShieldCheck, tone: 'tone-green' },
   ]
   return (
     <div className="page-stack">
       <section className="welcome-row">
         <div><div className="eyebrow"><span className="eyebrow-line" /> UNMASKING THE INVISIBLE THREAT</div><h1>Intelligence Against Digital Deception.</h1><p className="page-subtitle">Detect suspicious signals, decode risk, and defend with confidence.</p></div>
-        <div className="welcome-meta"><span className="live-indicator" /> SYSTEM OPERATIONAL <span className="meta-divider" /> {shared ? 'TEAM WORKSPACE' : 'PERSONAL HISTORY'}</div>
+        <div className="welcome-meta"><span className="live-indicator" /> SYSTEM OPERATIONAL <span className="meta-divider" /> {shared ? 'TEAM WORKSPACE' : authenticated ? 'PERSONAL HISTORY' : 'PUBLIC ANALYSIS'}</div>
       </section>
       <section className="hero-banner">
         <div className="hero-orb orb-one" /><div className="hero-orb orb-two" />
@@ -43,6 +82,17 @@ export default function Dashboard({ history, shared }: { history: AnalysisResult
         <div className="hero-visual"><div className="radar-ring ring-a" /><div className="radar-ring ring-b" /><div className="radar-ring ring-c" /><div className="radar-center"><Radar size={41} /></div><div className="radar-sweep" /><span className="radar-node node-a" /><span className="radar-node node-b" /><span className="radar-node node-c" /><div className="radar-label"><span /> THREAT MONITORING ACTIVE</div></div>
       </section>
       <section className="stats-grid">{stats.map((stat) => <StatCard key={stat.title} {...stat} />)}</section>
+      <section className="module-section">
+        <div className="section-heading"><div><div className="eyebrow">COMMUNITY IMPACT</div><h2>Analyses protecting the community</h2><p>Successful public and signed-in analyses across THREATNEX.</p></div><span className="module-count">LIVE TOTALS</span></div>
+        {communityImpactError && <div className="inline-error" role="status">{communityImpactError}</div>}
+        {communityImpact ? <div className="stats-grid">
+          <StatCard title="Total analyses" value={communityImpact.total_analyses} note="All visitors" icon={Radar} tone="tone-blue" />
+          <StatCard title="Email analyses" value={communityImpact.email_analyses} note="All visitors" icon={Mail} tone="tone-blue" />
+          <StatCard title="SMS analyses" value={communityImpact.sms_analyses} note="All visitors" icon={MessageSquareText} tone="tone-blue" />
+          <StatCard title="URL analyses" value={communityImpact.url_analyses} note="All visitors" icon={Link2} tone="tone-blue" />
+          <StatCard title="OpportunityShield" value={communityImpact.opportunity_analyses} note="All visitors" icon={BriefcaseBusiness} tone="tone-amber" />
+        </div> : <div className="panel"><p>{communityImpactError ? 'Live totals could not be loaded.' : 'Loading live community totals…'}</p></div>}
+      </section>
       <section className="dashboard-grid">
         <div className="panel distribution-panel">
           <div className="panel-heading"><div><h3>Risk distribution</h3><p>Breakdown across completed analyses</p></div><span className="panel-menu">•••</span></div>
