@@ -28,7 +28,7 @@ create trigger on_auth_user_created
 create table if not exists public.scan_history (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
-  scan_type text not null check (scan_type in ('email', 'sms', 'url', 'voice', 'call')),
+  scan_type text not null check (scan_type in ('email', 'sms', 'url', 'voice', 'call', 'opportunity')),
   input_excerpt text not null default '',
   score smallint not null check (score between 0 and 100),
   level text not null check (level in ('LOW', 'MEDIUM', 'HIGH')),

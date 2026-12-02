@@ -1,10 +1,24 @@
-export type ScanType = 'email' | 'sms' | 'url' | 'voice'
+export type ScanType = 'email' | 'sms' | 'url' | 'voice' | 'call' | 'opportunity'
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH'
 
 export interface Indicator {
   label: string
   detail: string
   severity: RiskLevel
+}
+
+export interface EvidenceSource {
+  name: string
+  url: string
+  purpose: string
+}
+
+export interface OpportunityVerification {
+  organisationExistence: string
+  registrationVerification: string
+  governmentAffiliation: string
+  internshipListing: string
+  evidenceSources: EvidenceSource[]
 }
 
 export interface AnalysisResult {
@@ -19,4 +33,6 @@ export interface AnalysisResult {
   method: string
   createdAt: string
   transcript?: string
+  opportunity?: OpportunityVerification
+  performedBy?: string
 }
